@@ -1,0 +1,39 @@
+package transactions
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"transaction-service/internal/application"
+
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
+	slogctx "github.com/veqryn/slog-context"
+)
+
+func (h *Handlers) GetTransaction(c echo.Context) error {
+	ctx := c.Request().Context()
+	logger := h.log
+
+	idParam := c.Param("id")
+	id, err := uuid.Parse(idParam)
+	if err != nil {
+		logger.ErrorContext(ctx, "invalid transaction id", slog.String("id", idParam))
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid transaction id")
+	}
+
+	ctx = slogctx.Append(ctx, slog.String("transaction_id", id.String()))
+
+	transaction, err := h.app.GetTransaction(ctx, id)
+	if err != nil {
+		if errors.Is(err, application.ErrTransactionNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "transaction not found")
+		}
+		logger.ErrorContext(ctx, "error getting transaction", slog.String("error", err.Error()))
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal server error")
+	}
+
+	response := entityToResponse(transaction)
+	return c.JSON(http.StatusOK, response)
+}
